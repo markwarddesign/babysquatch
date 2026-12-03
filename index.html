@@ -99,6 +99,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyG' && (G.state === 'paused' || G.state === 'title')) goClubhouse();
   if (e.code === 'KeyT' && G.state === 'select' && (SEL.step === 'adv' || SEL.step === 'course') && pipToggleShown()) togglePip();
   if (e.code === 'KeyD' && G.state === 'title') enterDash();
+  if (e.code === 'KeyE' && G.state === 'title') goExplore();
   if (e.code === 'KeyH' && G.state === 'title') G.state = 'howto';
   if ((e.code === 'Escape' || e.code === 'Backspace') && G.state === 'howto') G.state = 'title';
 });
@@ -1648,7 +1649,9 @@ const CLUBHOUSE_URL = 'https://markwarddesign.github.io/';
 const CLUB_BTN = { x:16, y:14, w:190, h:40 };
 function goClubhouse() { location.href = CLUBHOUSE_URL; }
 const PLAY_BTN = { x:W / 2 - 130, y:168, w:260, h:58 };
-const DASH_BTN = { x:W / 2 - 130, y:238, w:260, h:50 };
+const DASH_BTN = { x:W / 2 - 130, y:238, w:127, h:50 };
+const EXPLORE_BTN = { x:W / 2 + 3, y:238, w:127, h:50 };
+function goExplore() { sfx.cp(); location.href = 'explore.html'; }
 const HOWTO_BTN = { x:W - 206, y:14, w:190, h:40 };
 const inBtn = (t, b) => t && t.x > b.x && t.x < b.x + b.w && t.y > b.y && t.y < b.y + b.h;
 function enterDash() { G.mode = 'dash'; G.state = 'select'; SEL.group = isGirl(G.hero) ? 'girl' : 'squatch'; goStep('hero'); sfx.cp(); }
@@ -2062,6 +2065,7 @@ function update(dt) {
         if (inBtn(t, CLUB_BTN)) goClubhouse();
         else if (inBtn(t, HOWTO_BTN)) { G.state = 'howto'; sfx.hide(); }
         else if (inBtn(t, DASH_BTN)) enterDash();
+        else if (inBtn(t, EXPLORE_BTN)) goExplore();
         else if (inBtn(t, PLAY_BTN)) { G.mode = 'story'; G.state = 'select'; SEL.group = isGirl(G.hero) ? 'girl' : 'squatch'; goStep('hero'); sfx.cp(); }
         break;
       }
@@ -2918,10 +2922,11 @@ function drawTitle() {
   const pulse = 1 + Math.sin(G.time * 3) * .025;
   ctx.save(); ctx.translate(W / 2, PLAY_BTN.y + PLAY_BTN.h / 2); ctx.scale(pulse, pulse); ctx.translate(-W / 2, -(PLAY_BTN.y + PLAY_BTN.h / 2));
   drawPillBtn(PLAY_BTN, '▶  Play', '#3f9a4a', '#fff', 28, '#2f7a3a'); ctx.restore();
-  drawPillBtn(DASH_BTN, '⚡ Dash Mode', '#ff9a3c', '#fff', 22, '#d9762b');
+  drawPillBtn(DASH_BTN, '⚡ Dash', '#ff9a3c', '#fff', 21, '#d9762b');
+  drawPillBtn(EXPLORE_BTN, '🌲 3D Island', '#3b82c4', '#fff', 18, '#2c6497');
   drawPillBtn(CLUB_BTN, '‹ Game Clubhouse', 'rgba(255,250,240,.9)', '#3b2a1e', 17);
   drawPillBtn(HOWTO_BTN, '?  How to Play', 'rgba(255,250,240,.9)', '#3b2a1e', 17);
-  if (!isTouch) { ctx.fillStyle = 'rgba(255,250,240,.8)'; ctx.font = '400 15px Fredoka, sans-serif'; ctx.fillText('Space play   ·   D dash   ·   H how to play', W / 2, 512); }
+  if (!isTouch) { ctx.fillStyle = 'rgba(255,250,240,.8)'; ctx.font = '400 15px Fredoka, sans-serif'; ctx.fillText('Space play   ·   D dash   ·   E 3D island   ·   H how to play', W / 2, 512); }
   ctx.restore();
 }
 // "How to Play": a friendly card with little pictures

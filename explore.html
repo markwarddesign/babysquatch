@@ -1,0 +1,937 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Baby Squatch — Pinecone Island</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  html, body { margin:0; height:100%; background:#9fd6ee; overflow:hidden; overscroll-behavior:none; font-family:Fredoka, sans-serif; }
+  * { touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; box-sizing:border-box; }
+  #c { position:fixed; inset:0; width:100%; height:100%; display:block; outline:none; }
+  .hud { position:fixed; top:calc(12px + env(safe-area-inset-top)); display:flex; gap:10px; pointer-events:none; }
+  #hudL { left:calc(14px + env(safe-area-inset-left)); }
+  #hudR { right:calc(14px + env(safe-area-inset-right)); pointer-events:auto; }
+  .chip { background:rgba(255,250,240,.9); color:#3b2a1e; border-radius:22px; padding:6px 14px 6px 8px; font-weight:700; font-size:20px; display:flex; align-items:center; gap:6px; box-shadow:0 3px 0 rgba(0,0,0,.12); }
+  .chip svg { width:28px; height:28px; }
+  .chip.time { font-weight:600; font-size:17px; padding:8px 14px; }
+  .round { width:44px; height:44px; border-radius:50%; border:none; background:rgba(255,250,240,.9); color:#3b2a1e; font:700 18px Fredoka, sans-serif; box-shadow:0 3px 0 rgba(0,0,0,.12); cursor:pointer; }
+  #toast { position:fixed; left:50%; top:calc(76px + env(safe-area-inset-top)); transform:translateX(-50%) scale(.9); opacity:0; transition:opacity .25s, transform .25s;
+           background:#fffaf0; color:#3b2a1e; padding:10px 22px; border-radius:24px; font-weight:600; font-size:20px; box-shadow:0 5px 0 rgba(0,0,0,.15); pointer-events:none; text-align:center; max-width:90vw; }
+  #toast.on { opacity:1; transform:translateX(-50%) scale(1); }
+  .overlay { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(20,35,25,.45); padding:20px; }
+  .overlay.on { display:flex; }
+  .card { background:#fffaf0; color:#3b2a1e; border-radius:28px; padding:26px 30px; max-width:560px; width:100%; text-align:center; box-shadow:0 10px 40px rgba(0,0,0,.3); }
+  .card h1 { margin:0 0 6px; font-size:38px; }
+  .card h2 { margin:0 0 12px; font-size:20px; color:#2f7a3a; font-weight:600; }
+  .card p { margin:8px 0; font-size:18px; line-height:1.35; }
+  .card .keys { color:#7a6656; font-size:15px; margin-top:14px; }
+  .btns { display:flex; flex-direction:column; gap:10px; margin-top:18px; align-items:center; }
+  .big { border:none; border-radius:30px; padding:12px 34px; min-width:240px; font:700 22px Fredoka, sans-serif; color:#fff; background:#3f9a4a; box-shadow:0 5px 0 #2f7a3a; cursor:pointer; }
+  .big.alt { background:#e9a23b; box-shadow:0 5px 0 #c4831f; font-size:19px; }
+  .big.home { background:#3b82c4; box-shadow:0 5px 0 #2c6497; font-size:19px; }
+  #loading { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; color:#2f5a3a; font-size:26px; font-weight:700; background:#9fd6ee; z-index:10; }
+  #loading small { font-size:16px; font-weight:400; margin-top:8px; }
+  /* touch controls */
+  #stick { position:fixed; width:130px; height:130px; margin:-65px 0 0 -65px; border-radius:50%; background:rgba(255,255,255,.18); border:2px solid rgba(255,255,255,.55); display:none; pointer-events:none; }
+  #knob { position:absolute; left:50%; top:50%; width:58px; height:58px; margin:-29px 0 0 -29px; border-radius:50%; background:rgba(255,255,255,.6); }
+  #stickHint { position:fixed; left:calc(70px + env(safe-area-inset-left)); bottom:calc(60px + env(safe-area-inset-bottom)); width:110px; height:110px; border-radius:50%; border:2px dashed rgba(255,255,255,.55); display:none; pointer-events:none; color:rgba(255,255,255,.8); font-weight:600; font-size:14px; align-items:center; justify-content:center; text-align:center; }
+  #jumpBtn { position:fixed; right:calc(56px + env(safe-area-inset-right)); bottom:calc(52px + env(safe-area-inset-bottom)); width:96px; height:96px; border-radius:50%;
+             background:rgba(255,255,255,.25); border:3px solid rgba(255,255,255,.65); color:#fff; font:700 22px Fredoka, sans-serif; display:none; align-items:center; justify-content:center; }
+  #jumpBtn.on { background:rgba(255,255,255,.5); }
+  body.touch #jumpBtn, body.touch #stickHint { display:flex; }
+  body.touch.moving #stickHint { display:none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="loading">Loading Pinecone Island…<small>Getting the 3D trees ready</small></div>
+
+<div class="hud" id="hudL">
+  <div class="chip"><svg viewBox="0 0 32 32"><ellipse cx="16" cy="18" rx="8" ry="11" fill="#e8a42c"/><path d="M9 14 Q16 18 23 14 M8.5 19 Q16 23 23.5 19 M10 24 Q16 27 22 24" stroke="#a8691a" stroke-width="2" fill="none"/><path d="M16 7 Q20 2 24 4 Q20 6 16 8Z" fill="#5aa845"/></svg><span id="hudCones">0 / 8</span></div>
+  <div class="chip"><svg viewBox="0 0 32 32"><circle cx="12" cy="18" r="7" fill="#7a4fc4"/><circle cx="20" cy="18" r="7" fill="#8e62d8"/><circle cx="16" cy="12" r="7" fill="#a17ae6"/><circle cx="13.5" cy="9.5" r="2" fill="#fff" opacity=".7"/></svg><span id="hudBerries">0</span></div>
+  <div class="chip time" id="hudTime">0:00</div>
+</div>
+<div class="hud" id="hudR"><button class="round" id="pauseBtn" aria-label="Pause">II</button></div>
+<div id="toast"></div>
+
+<div id="stickHint">move</div>
+<div id="stick"><div id="knob"></div></div>
+<div id="jumpBtn">Jump</div>
+
+<div class="overlay" id="intro"><div class="card">
+  <h1>Pinecone Island</h1>
+  <h2>A 3D adventure with Squatchy</h2>
+  <p>Winter is coming and Mama Squatch needs <b>8 golden pinecones</b> to make the den cozy.</p>
+  <p>Follow the golden sparkles to find them all, then bring them home to Mama!</p>
+  <p class="keys" id="introKeys"></p>
+  <div class="btns"><button class="big" id="goBtn">Let's go!</button><button class="big home" data-home>‹ Back to menu</button></div>
+</div></div>
+
+<div class="overlay" id="pause"><div class="card">
+  <h1>Paused</h1>
+  <div class="btns"><button class="big" id="resumeBtn">Resume</button><button class="big alt" id="restartBtn">Start over</button><button class="big home" data-home>‹ Back to menu</button></div>
+</div></div>
+
+<div class="overlay" id="win"><div class="card">
+  <h1>Cozy Den!</h1>
+  <h2 id="winSub">Squatchy found all 8 golden pinecones.</h2>
+  <p id="winTime"></p>
+  <p id="winBerries"></p>
+  <div class="btns"><button class="big" id="againBtn">Play again</button><button class="big home" data-home>‹ Back to menu</button></div>
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/babylonjs@9.38.1/babylon.js"></script>
+<script>
+'use strict';
+/* =========================================================
+   BABY SQUATCH — Pinecone Island (3D explore mode, Babylon.js)
+   ========================================================= */
+const $ = id => document.getElementById(id);
+if (!window.BABYLON) {
+  $('loading').innerHTML = 'Couldn\'t load the 3D engine.<small>Check your internet connection and try again.</small>';
+  throw new Error('Babylon.js failed to load');
+}
+const V3 = BABYLON.Vector3, C3 = BABYLON.Color3;
+const hex = h => C3.FromHexString(h);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const angDiff = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const R = rng(7);
+
+/* ---------------- audio (same little synth as the main game) ---------------- */
+let actx = null, muted = false;
+function initAudio() {
+  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (actx && actx.state === 'suspended') actx.resume();
+}
+function tone(f, d, type = 'square', v = .06, f2 = null, delay = 0) {
+  if (!actx || muted) return;
+  const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + d + .02);
+}
+function noise(d, v = .1) {
+  if (!actx || muted) return;
+  const b = actx.createBuffer(1, Math.floor(actx.sampleRate * d), actx.sampleRate), a = b.getChannelData(0);
+  for (let i = 0; i < a.length; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / a.length);
+  const s = actx.createBufferSource(), g = actx.createGain(); s.buffer = b; g.gain.value = v;
+  s.connect(g).connect(actx.destination); s.start();
+}
+const sfx = {
+  jump: () => tone(330, .15, 'square', .04, 660),
+  berry: () => { tone(880, .08, 'triangle', .07); tone(1320, .12, 'triangle', .07, null, .07); },
+  cone: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, .18, 'triangle', .08, null, i * .09)),
+  boing: () => tone(150, .35, 'sine', .14, 620),
+  land: () => tone(140, .06, 'sine', .05, 90),
+  splash: () => noise(.4, .2),
+  all: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, .2, 'triangle', .08, null, i * .11)),
+  win: () => [392, 523, 659, 784, 659, 784, 1046].forEach((f, i) => tone(f, .26, 'triangle', .08, null, i * .16)),
+};
+
+/* ---------------- engine + scene ---------------- */
+const canvas = $('c');
+const engine = new BABYLON.Engine(canvas, true, { stencil:true, preserveDrawingBuffer:false }, false);
+engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 1.75));
+addEventListener('resize', () => engine.resize());
+const scene = new BABYLON.Scene(engine);
+scene.clearColor = new BABYLON.Color4(.62, .84, .93, 1);
+scene.fogMode = BABYLON.Scene.FOGMODE_LINEAR; scene.fogStart = 70; scene.fogEnd = 190; scene.fogColor = hex('#b9e2ef');
+scene.skipPointerMovePicking = true;
+const camera = new BABYLON.FreeCamera('cam', new V3(0, 5, -30), scene);
+camera.inputs.clear(); camera.minZ = .2; camera.maxZ = 600; camera.fov = .9;
+
+const hemi = new BABYLON.HemisphericLight('hemi', new V3(0, 1, 0), scene);
+hemi.intensity = .75; hemi.diffuse = hex('#fff6e6'); hemi.groundColor = hex('#5f7a52'); hemi.specular = C3.Black();
+const sun = new BABYLON.DirectionalLight('sun', new V3(-.45, -1, .35), scene);
+sun.position = new V3(40, 80, -40); sun.intensity = .85; sun.diffuse = hex('#fff1d6'); sun.specular = hex('#333333');
+const shadows = new BABYLON.ShadowGenerator(matchMedia('(pointer: coarse)').matches ? 1024 : 2048, sun);
+shadows.useBlurExponentialShadowMap = true; shadows.blurKernel = 12; shadows.depthScale = 60; shadows.setDarkness(.35);
+const glow = new BABYLON.GlowLayer('glow', scene, { mainTextureSamples:1, blurKernelSize:32 }); glow.intensity = .55;
+
+const MATS = {};
+function mat(col, o = {}) {
+  const key = col + JSON.stringify({ ...o, tex:o.tex && o.tex.name });
+  if (MATS[key]) return MATS[key];
+  const m = new BABYLON.StandardMaterial('m' + Object.keys(MATS).length, scene);
+  m.diffuseColor = hex(col); m.specularColor = new C3(o.spec || .04, o.spec || .04, o.spec || .04);
+  if (o.emit) m.emissiveColor = hex(o.emit);
+  if (o.alpha != null) m.alpha = o.alpha;
+  if (o.unlit) { m.disableLighting = true; m.emissiveColor = hex(col); }
+  if (o.tex) { m.diffuseTexture = o.tex; m.diffuseColor = C3.White(); }
+  if (o.noFog) m.fogEnabled = false;
+  return (MATS[key] = m);
+}
+// hand-painted textures drawn into a canvas
+function paintTex(name, size, base, strokes, scale = 1) {
+  const t = new BABYLON.DynamicTexture(name, { width:size, height:size }, scene, true);
+  const c = t.getContext(); c.fillStyle = base; c.fillRect(0, 0, size, size);
+  const r = rng(name.length * 31 + size);
+  strokes(c, r, size);
+  t.update(); t.uScale = t.vScale = scale;
+  t.wrapU = t.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
+  return t;
+}
+const furStrokes = (dark, light) => (c, r, s) => {
+  c.lineCap = 'round';
+  for (let i = 0; i < 2200; i++) {
+    const x = r() * s, y = r() * s, a = Math.PI / 2 + (r() - .5) * .9, l = 4 + r() * 8;
+    c.strokeStyle = r() < .55 ? dark : light; c.globalAlpha = .16 + r() * .22; c.lineWidth = 1.2 + r() * 1.6;
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke();
+  }
+};
+const grassTex = paintTex('grass', 256, '#6fbd4b', (c, r, s) => {
+  for (let i = 0; i < 900; i++) { c.fillStyle = ['#5fa940', '#7fcb57', '#66b446', '#8bd364'][Math.floor(r() * 4)]; c.globalAlpha = .5; c.beginPath(); c.arc(r() * s, r() * s, 2 + r() * 7, 0, 7); c.fill(); }
+  for (let i = 0; i < 40; i++) { c.fillStyle = ['#fff6a8', '#ffd1e0', '#ffffff'][Math.floor(r() * 3)]; c.globalAlpha = .8; c.beginPath(); c.arc(r() * s, r() * s, 1.6, 0, 7); c.fill(); }
+}, 14);
+const dirtTex = paintTex('dirt', 128, '#8a5a34', (c, r, s) => {
+  for (let i = 0; i < 300; i++) { c.fillStyle = ['#7a4d2b', '#9a6a40', '#6e4426'][Math.floor(r() * 3)]; c.globalAlpha = .6; c.fillRect(r() * s, r() * s, 2 + r() * 6, 2 + r() * 4); }
+}, 6);
+const rockTex = paintTex('rock', 128, '#b59d7c', (c, r, s) => {
+  for (let i = 0; i < 260; i++) { c.fillStyle = ['#a08868', '#c7b08e', '#9a8466'][Math.floor(r() * 3)]; c.globalAlpha = .55; c.beginPath(); c.arc(r() * s, r() * s, 2 + r() * 6, 0, 7); c.fill(); }
+}, 2);
+const barkTex = paintTex('bark', 128, '#7a4d2b', (c, r, s) => {
+  c.strokeStyle = '#5c3820'; for (let i = 0; i < 60; i++) { c.globalAlpha = .6; c.lineWidth = 1 + r() * 2; const x = r() * s; c.beginPath(); c.moveTo(x, 0); c.bezierCurveTo(x + 6, s * .3, x - 6, s * .6, x + 3, s); c.stroke(); }
+}, 1);
+const woodTex = paintTex('wood', 128, '#b07a46', (c, r, s) => {
+  for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? '#a06c3c' : '#bb8550'; c.fillRect(0, i * s / 4, s, s / 4 - 3); }
+  c.strokeStyle = '#7a5030'; c.globalAlpha = .4; for (let i = 0; i < 30; i++) { const y = r() * s; c.beginPath(); c.moveTo(0, y); c.lineTo(s, y + (r() - .5) * 6); c.stroke(); }
+}, 1);
+
+const M = {
+  grass: mat('#ffffff', { tex:grassTex }), dirt: mat('#ffffff', { tex:dirtTex }), rock: mat('#ffffff', { tex:rockTex }),
+  bark: mat('#ffffff', { tex:barkTex }), wood: mat('#ffffff', { tex:woodTex }),
+  pine1: mat('#2f7d4a'), pine2: mat('#3a9255'), pine3: mat('#4aa862'), leaf1: mat('#5cae4a'), leaf2: mat('#76c25a'),
+  stone: mat('#9aa3a8'), cloud: mat('#ffffff', { emit:'#d8e6ee' }), dark: mat('#24160c', { unlit:true }),
+  shroomCap: mat('#e0453a', { spec:.15 }), shroomStem: mat('#f4ead8'), dot: mat('#ffffff'),
+};
+
+/* ---------------- world + colliders ---------------- */
+// colliders are upright cylinders and axis-aligned boxes: you can stand on their tops and they block you from the side
+const COL = [];
+const solid = [];   // meshes the camera won't pass through
+function addCyl(x, z, r, top, bottom = top - 50, o = {}) { const c = { type:'cyl', x, z, r, top, bottom, ...o }; COL.push(c); return c; }
+function addBox(x, z, hw, hd, top, bottom, o = {}) { const c = { type:'box', x, z, hw, hd, top, bottom, ...o }; COL.push(c); return c; }
+function finish(m, { cast = true, receive = true, cam = false } = {}) {
+  if (cast) shadows.addShadowCaster(m);
+  m.receiveShadows = receive; m.isPickable = cam;
+  if (cam) solid.push(m);
+  return m;
+}
+const cyl = (name, o, x, y, z, material) => { const m = BABYLON.MeshBuilder.CreateCylinder(name, o, scene); m.position.set(x, y, z); m.material = material; return m; };
+
+// the island
+const ISLAND_R = 42;
+finish(cyl('islandDirt', { diameter:ISLAND_R * 2 - .6, height:12, tessellation:48 }, 0, -6.3, 0, M.dirt), { cast:false, cam:true });
+finish(cyl('islandTop', { diameter:ISLAND_R * 2, height:.6, tessellation:48 }, 0, -.3, 0, M.grass), { cast:false, cam:true });
+addCyl(0, 0, ISLAND_R, 0, -12, { ground:true });
+
+// water + surf
+const water = BABYLON.MeshBuilder.CreateGround('water', { width:700, height:700, subdivisions:1 }, scene);
+water.position.y = -.7; water.material = mat('#3d9bd1', { alpha:.92, spec:.35 }); water.isPickable = false; water.receiveShadows = true;
+const surf = BABYLON.MeshBuilder.CreateTorus('surf', { diameter:ISLAND_R * 2 + .4, thickness:.9, tessellation:64 }, scene);
+surf.position.y = -.68; surf.scaling.y = .15; surf.material = mat('#ffffff', { alpha:.6, emit:'#b8dbe8' }); surf.isPickable = false;
+
+// sky dome with a soft gradient
+const skyTex = new BABYLON.DynamicTexture('sky', { width:16, height:256 }, scene, false);
+{ const c = skyTex.getContext(), g = c.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#5fb0e6'); g.addColorStop(.48, '#a9dcf2'); g.addColorStop(.52, '#d7f0f7'); g.addColorStop(1, '#d7f0f7'); c.fillStyle = g; c.fillRect(0, 0, 16, 256); skyTex.update(); }
+const sky = BABYLON.MeshBuilder.CreateSphere('sky', { diameter:900, segments:16, sideOrientation:BABYLON.Mesh.BACKSIDE }, scene);
+const skyMat = new BABYLON.StandardMaterial('skyM', scene); skyMat.emissiveTexture = skyTex; skyMat.disableLighting = true; skyMat.fogEnabled = false; skyMat.backFaceCulling = false;
+sky.material = skyMat; sky.isPickable = false; sky.infiniteDistance = true; sky.applyFog = false;
+
+// fluffy clouds drifting far away
+const cloudRoot = new BABYLON.TransformNode('clouds', scene);
+for (let i = 0; i < 9; i++) {
+  const parts = [];
+  for (let j = 0; j < 5; j++) { const s = BABYLON.MeshBuilder.CreateSphere('cl', { diameter:8 + R() * 8, segments:8 }, scene); s.position.set((j - 2) * 5 + R() * 2, R() * 3 - (Math.abs(j - 2) * 1.2), R() * 3); parts.push(s); }
+  const cl = BABYLON.Mesh.MergeMeshes(parts, true); cl.material = M.cloud; cl.isPickable = false;
+  const a = i / 9 * Math.PI * 2 + R(); cl.position.set(Math.cos(a) * (120 + R() * 60), 38 + R() * 18, Math.sin(a) * (120 + R() * 60)); cl.scaling.y = .7;
+  cl.parent = cloudRoot;
+}
+
+// a grassy rock column you can stand on top of
+function mesa(x, z, r, top, o = {}) {
+  const bottom = o.bottom != null ? o.bottom : -1, tess = o.tess || 18;
+  const side = cyl('mesa', { diameterTop:r * 2, diameterBottom:r * 2 * (o.flare || 1.06), height:top - bottom - .2, tessellation:tess }, x, (top - .2 + bottom) / 2, z, o.sideMat || M.rock);
+  finish(side, { cam:true });
+  if (o.cap !== false) finish(cyl('cap', { diameter:r * 2 + .16, height:.3, tessellation:tess }, x, top - .15, z, o.capMat || M.grass), { cam:true });
+  return addCyl(x, z, r, top, bottom);
+}
+// a floating island chunk, flat on top and tapering underneath
+function floater(x, z, r, top, thick = 1.6) {
+  const under = cyl('float', { diameterTop:r * 2, diameterBottom:r * .5, height:thick, tessellation:9 }, x, top - .25 - thick / 2, z, M.rock);
+  under.convertToFlatShadedMesh(); finish(under, { cam:true });
+  finish(cyl('fcap', { diameter:r * 2 + .16, height:.3, tessellation:9 }, x, top - .15, z, M.grass), { cam:true });
+  return addCyl(x, z, r, top, top - .4);
+}
+
+// trees: pines and round leafy ones, drawn as instances of a couple of source models
+function makePine() {
+  const parts = [cyl('trunk', { diameter:.7, height:2.4, tessellation:7 }, 0, 1.2, 0, M.bark)];
+  [[3.6, 2.6, 2.2, M.pine1], [2.8, 2.4, 3.6, M.pine2], [1.9, 2.1, 4.9, M.pine3]].forEach(([d, h, y, m]) => parts.push(cyl('cone', { diameterTop:0, diameterBottom:d, height:h, tessellation:8 }, 0, y, 0, m)));
+  const t = BABYLON.Mesh.MergeMeshes(parts, true, true, undefined, false, true); t.isPickable = false; return t;
+}
+function makeRound() {
+  const parts = [cyl('trunk', { diameter:.6, height:2.6, tessellation:7 }, 0, 1.3, 0, M.bark)];
+  [[2.8, 0, 3.6, 0, M.leaf1], [2, .9, 3.2, .4, M.leaf2], [2.1, -.8, 3.4, -.3, M.leaf2], [1.8, .1, 4.6, 0, M.leaf2]].forEach(([d, x, y, z, m]) => {
+    const s = BABYLON.MeshBuilder.CreateIcoSphere('leaf', { radius:d / 2 + .2, subdivisions:1, flat:true }, scene); s.position.set(x, y, z); s.material = m; parts.push(s);
+  });
+  const t = BABYLON.Mesh.MergeMeshes(parts, true, true, undefined, false, true); t.isPickable = false; return t;
+}
+const TREE_SRC = [makePine(), makeRound()];
+TREE_SRC.forEach(t => { shadows.addShadowCaster(t); t.receiveShadows = true; t.position.y = -100; });
+function tree(x, z, kind, s) {
+  const t = TREE_SRC[kind].createInstance('tree'); t.position.set(x, 0, z); t.scaling.setAll(s); t.rotation.y = R() * 6.28; t.isPickable = false;
+  addCyl(x, z, .4 * s, 40, -1);
+}
+
+/* ---------------- level layout ---------------- */
+const SPAWN = { x:1.5, y:0, z:-18.5, face:0 };
+const CONES = [];      // golden pinecone spots
+const BERRY_SPOTS = [];
+const berryLine = (pts, step = 1.7, y = .7) => {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az, ay = 0] = pts[i], [bx, bz, by = 0] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / step));
+    for (let k = (i ? 1 : 0); k <= n; k++) BERRY_SPOTS.push([lerp(ax, bx, k / n), lerp(ay, by, k / n) + y, lerp(az, bz, k / n)]);
+  }
+};
+
+// the den, with Mama waiting out front
+const DEN = { x:0, z:-35 };
+mesa(DEN.x, DEN.z, 6, 3.6, { tess:20, flare:1.15 });
+{ const door = BABYLON.MeshBuilder.CreateDisc('door', { radius:2, arc:.5, tessellation:24, sideOrientation:BABYLON.Mesh.DOUBLESIDE }, scene);
+  door.position.set(DEN.x, .02, DEN.z + 6.95); door.rotation.x = -.26; door.scaling.x = 1.15; door.material = M.dark; door.isPickable = false; }
+mesa(-6.5, -29.5, 1.4, 1.2); mesa(-9, -32.6, 1.4, 2.4);          // steps up onto the den roof
+berryLine([[-6.5, -29.5, 1.2], [-9, -32.6, 2.4]]); berryLine([[-3, -35, 3.6], [3, -35, 3.6]], 1.5);
+
+// 1. a stump right by the start (learn to jump)
+mesa(5, -16, 1.3, 1.2, { sideMat:M.bark, capMat:mat('#d9b07a'), tess:14 });
+CONES.push([5, 1.2, -16]);
+berryLine([[1.8, -16.5], [3.6, -15.4]], 1);
+
+// 2. the tiered hill
+const HILL = { x:-18, z:-5 };
+mesa(HILL.x, HILL.z, 9, 1.5); mesa(HILL.x - 1, HILL.z + .5, 6.4, 3); mesa(HILL.x - 1.5, HILL.z + 1, 4, 4.5);
+CONES.push([HILL.x - 1.5, 4.5, HILL.z + 1]);
+berryLine([[-3, -18], [-10, -11]]); berryLine([[-11, -6, 1.5], [-13.5, -4, 1.5]], 1.4); berryLine([[-15, -2, 3], [-16, -1, 3]], 1.2);
+
+// 3. floating stepping stones up into the sky
+const FLOATS = [[-17, 4.2, 5.1], [-16.5, 8.6, 5.7], [-18.2, 12.9, 6.3]];
+FLOATS.forEach(([x, z, t]) => { floater(x, z, 1.55, t); BERRY_SPOTS.push([x, t + .8, z]); });
+floater(-21, 18, 3.2, 7, 2.6);
+CONES.push([-21, 7, 18]);
+
+// 4. the giant tree with a spiral of branch platforms
+const BIG = { x:18, z:12 };
+const FADERS = [finish(cyl('bigTrunk', { diameterTop:3.4, diameterBottom:5.2, height:26, tessellation:14 }, BIG.x, 13, BIG.z, M.bark))];
+addCyl(BIG.x, BIG.z, 2.3, 26, -1);
+[[0, 28, 0, 6], [3.2, 26.5, 1.5, 4], [-3, 27, -1.5, 4.2], [.5, 26.4, -3.4, 4], [-1, 30.5, 1, 3.6]].forEach(([x, y, z, r]) => {
+  const s = BABYLON.MeshBuilder.CreateIcoSphere('canopy', { radius:r, subdivisions:2, flat:true }, scene);
+  s.position.set(BIG.x + x, y, BIG.z + z); s.material = r > 4.1 ? M.leaf1 : M.leaf2; s.metadata = { canopy:true }; FADERS.push(finish(s, { receive:false }));
+});
+let spiralTop = 0;
+for (let k = 0; k < 13; k++) {
+  const a = k * .9 + 3.6, top = 1.3 + k * 1.35, x = BIG.x + Math.cos(a) * 3.7, z = BIG.z + Math.sin(a) * 3.7;
+  const b = BABYLON.MeshBuilder.CreateBox('branch', { width:2.7, height:.5, depth:2.7 }, scene);
+  b.position.set(x, top - .25, z); b.material = M.wood; finish(b, { cam:false });
+  addBox(x, z, 1.35, 1.35, top, top - .5);
+  if (k % 2 === 1) BERRY_SPOTS.push([x, top + .8, z]);
+  spiralTop = top; if (k === 12) CONES.push([x, top, z]);
+}
+berryLine([[4, -4], [12, 4]], 1.9);
+
+// 5. bounce mushroom up to a cloud
+const SHROOM = { x:5, z:5 };
+const shroomCap = BABYLON.MeshBuilder.CreateSphere('cap', { diameter:3, segments:16, slice:.5 }, scene);
+shroomCap.position.set(SHROOM.x, .95, SHROOM.z); shroomCap.scaling.y = .7; shroomCap.material = M.shroomCap; finish(shroomCap);
+finish(cyl('stem', { diameter:1.1, height:1.1, tessellation:12 }, SHROOM.x, .5, SHROOM.z, M.shroomStem));
+for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28, d = BABYLON.MeshBuilder.CreateSphere('dot', { diameter:.38, segments:6 }, scene); d.parent = shroomCap; d.position.set(Math.cos(a) * 1.05, .95, Math.sin(a) * 1.05); d.scaling.y = .5; d.material = M.dot; d.isPickable = false; }
+{ const d = BABYLON.MeshBuilder.CreateSphere('dot', { diameter:.5, segments:6 }, scene); d.parent = shroomCap; d.position.set(0, 1.48, 0); d.scaling.y = .4; d.material = M.dot; }
+addCyl(SHROOM.x, SHROOM.z, 1.45, 1.4, -1, { bouncy:true });
+const CLOUDP = { x:5, z:12.2, top:6.6 };
+{ const parts = [];
+  [[0, 0, 0, 4.2], [1.8, .2, .6, 3], [-1.7, .1, -.5, 3.1], [.4, .3, -1.8, 2.8], [-.4, .2, 1.8, 2.8]].forEach(([x, y, z, d]) => { const s = BABYLON.MeshBuilder.CreateSphere('pf', { diameter:d, segments:10 }, scene); s.position.set(x, y, z); parts.push(s); });
+  const cp = BABYLON.Mesh.MergeMeshes(parts, true); cp.position.set(CLOUDP.x, CLOUDP.top - 1, CLOUDP.z); cp.scaling.y = .55; cp.material = M.cloud; finish(cp, { cam:false }); }
+addCyl(CLOUDP.x, CLOUDP.z, 2.9, CLOUDP.top, CLOUDP.top - 1.2);
+CONES.push([CLOUDP.x, CLOUDP.top, CLOUDP.z]);
+berryLine([[1, -8], [SHROOM.x, 2.5]], 1.6);
+for (let i = 0; i < 5; i++) BERRY_SPOTS.push([SHROOM.x, 3 + i * 1.1, SHROOM.z + .4 + i * .9]);
+
+// 6. stepping stones over the water to a little island in the north
+mesa(-1.6, 45.6, 1.5, .25, { bottom:-3 }); mesa(1.6, 49.2, 1.5, .25, { bottom:-3 });
+mesa(0, 56, 5, .3, { bottom:-3, flare:1.25, tess:20 });
+mesa(0, 56, 1.1, 1.2, { sideMat:M.bark, capMat:mat('#d9b07a'), tess:12 });
+CONES.push([0, 1.2, 56]);
+berryLine([[0, 4], [0, 40]], 2.3); berryLine([[-1.6, 45.6, .25], [1.6, 49.2, .25]], 2.4);
+
+// 7. a raft that floats back and forth to the west island
+const RAFT = { x0:-48, z:0, amp:4.2, speed:.95 };
+const raft = BABYLON.MeshBuilder.CreateBox('raft', { width:3.4, height:.55, depth:3.4 }, scene);
+raft.position.set(RAFT.x0, -.3, RAFT.z); raft.material = M.wood; finish(raft);
+RAFT.c = addBox(RAFT.x0, RAFT.z, 1.7, 1.7, 0, -.6, { mover:RAFT }); RAFT.dx = 0;
+mesa(-58.5, 0, 4.4, .3, { bottom:-3, flare:1.25, tess:20 });
+mesa(-59, .5, 1.3, 1.5, { sideMat:M.stone, tess:8 });
+CONES.push([-59, 1.5, .5]);
+berryLine([[-8, 0], [-40, 0]], 2.3);
+
+// 8. a rock tower to climb
+const PILLARS = [[19, -13, 1.2], [22.3, -15.2, 2.4], [25.4, -17.8, 3.6], [26.6, -21.4, 4.8], [25, -25, 6]];
+PILLARS.forEach(([x, z, t]) => { mesa(x, z, 1.45, t, { sideMat:M.stone, tess:9 }); BERRY_SPOTS.push([x, t + .8, z]); });
+CONES.push([25, 6, -25]);
+berryLine([[4, -21], [16, -13]], 2);
+
+// extra berry loops for wandering
+berryLine([[28, 0], [33, 10], [30, 22], [20, 28], [8, 30]], 2.2);
+berryLine([[-28, 18], [-32, 8], [-30, -8], [-26, -20]], 2.4);
+
+// scatter trees, flowers and tufts where nothing else is
+const KEEP_OUT = [[DEN.x, DEN.z, 11], [0, -19, 4], [5, -16, 3.5], [HILL.x, HILL.z, 11], [-18, 10, 6], [-21, 18, 5], [BIG.x, BIG.z, 7], [SHROOM.x, SHROOM.z + 3, 7], [23, -19, 8], [-8.5, -31, 4]];
+for (let z = 0; z <= 42; z += 4) KEEP_OUT.push([0, z, 3.5]);
+for (let x = -42; x <= -6; x += 4) KEEP_OUT.push([x, 0, 3.5]);
+const clear = (x, z, pad = 0) => KEEP_OUT.every(([kx, kz, kr]) => Math.hypot(x - kx, z - kz) > kr + pad);
+let placed = 0;
+for (let tries = 0; placed < 52 && tries < 2000; tries++) {
+  const a = R() * 6.28, d = 9 + Math.sqrt(R()) * 30, x = Math.cos(a) * d, z = Math.sin(a) * d;
+  if (!clear(x, z, 1.5) || COL.some(c => c.type === 'cyl' && c.top >= 30 && Math.hypot(c.x - x, c.z - z) < 4.2)) continue;
+  tree(x, z, R() < .6 ? 0 : 1, .8 + R() * .55); placed++;
+}
+{ const srcs = ['#ff8fb1', '#ffe066', '#ffffff', '#c79bff'].map(c => { const f = BABYLON.MeshBuilder.CreateSphere('flower', { diameter:.3, segments:4 }, scene); f.material = mat(c); f.isPickable = false; f.position.y = -100; return f; });
+  const tuft = cyl('tuft', { diameterTop:0, diameterBottom:.5, height:.6, tessellation:4 }, 0, -100, 0, M.pine3); tuft.isPickable = false;
+  for (let i = 0; i < 160; i++) {
+    const a = R() * 6.28, d = 4 + Math.sqrt(R()) * 37, x = Math.cos(a) * d, z = Math.sin(a) * d;
+    if (!clear(x, z)) continue;
+    if (i % 3) { const t = tuft.createInstance('t'); t.position.set(x, .25, z); t.scaling.setAll(.7 + R() * .6); t.isPickable = false; }
+    else for (let j = 0; j < 4; j++) { const f = srcs[Math.floor(R() * 4)].createInstance('f'); f.position.set(x + (R() - .5) * 1.4, .12, z + (R() - .5) * 1.4); f.isPickable = false; }
+  }
+}
+// static scenery never moves, so skip recomputing its matrices every frame
+const MOVING = new Set([water, surf, raft, shroomCap, sky]);
+scene.meshes.forEach(m => { if (!MOVING.has(m) && !MOVING.has(m.parent) && m.parent !== cloudRoot) m.freezeWorldMatrix(); });
+
+/* ---------------- Squatchy (and Mama), built to match the 2D art ---------------- */
+// The 2D sprite's face and chest are drawn as SVG, then projected onto the 3D head and body
+// so the 3D squatch has exactly the same soft face as in the side-scrolling game.
+const svgImg = (svg, w, h) => new Promise(res => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(i, 0, 0, w, h); res(c.getContext('2d').getImageData(0, 0, w, h)); }; i.onerror = () => res(null); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+const tanDefs = (tan, tanDk) => `<radialGradient id="tan" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="${tan}"/><stop offset="1" stop-color="${tanDk}"/></radialGradient>`;
+function faceSvg(o, shut) {
+  const eyes = shut
+    ? `<path d="M83 80 Q89 84 95 80 M105 80 Q111 84 117 80" stroke="#14100c" stroke-width="2.5" fill="none" stroke-linecap="round"/>`
+    : `<circle cx="89" cy="80" r="5.8" fill="#14100c"/><circle cx="87.4" cy="78.2" r="1.8" fill="#fff"/><circle cx="111" cy="80" r="5.8" fill="#14100c"/><circle cx="109.4" cy="78.2" r="1.8" fill="#fff"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="54 32 92 92" width="400" height="400"><defs>${tanDefs(o.tan, o.tanDk)}</defs>
+    <ellipse cx="100" cy="84" rx="27" ry="33" fill="url(#tan)"/>
+    <ellipse cx="100" cy="100" rx="19" ry="14" fill="${o.muzzle}"/>
+    <path d="M86 62 Q100 57 114 62 M88 67 Q100 63 112 67" stroke="${o.line}" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+    ${eyes}
+    <ellipse cx="96" cy="95" rx="1.8" ry="1.3" fill="#7a5a3a"/><ellipse cx="104" cy="95" rx="1.8" ry="1.3" fill="#7a5a3a"/>
+    <path d="M89 104 Q100 111 111 104" stroke="#6e4f30" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
+}
+const chestSvg = o => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="68 112 64 80" width="320" height="400"><defs>${tanDefs(o.tan, o.tanDk)}</defs>
+  <path d="M80 118 Q100 112 120 118 L118 150 Q100 158 82 150 Z" fill="url(#tan)"/>
+  <g stroke="${o.line}" stroke-width="1.3" fill="none" stroke-linecap="round"><path d="M100 120 L100 140"/><path d="M84 132 Q92 138 100 134 Q108 138 116 132"/><path d="M87 148 Q100 152 113 148"/></g></svg>`;
+// fur painted into a sphere texture, with artwork projected onto the front
+// (Babylon's sphere: u=0 faces +x, u=.75 faces +z (the front); v=0 is the top)
+function bakeSphere(name, W, H, o, art) {
+  const tex = new BABYLON.DynamicTexture(name, { width:W, height:H }, scene, true, BABYLON.Texture.TRILINEAR_SAMPLINGMODE, undefined, false);
+  const c = tex.getContext();
+  c.fillStyle = o.fur; c.fillRect(0, 0, W, H);
+  furStrokes(o.furDk, o.furLt)(c, rng(name.length * 13 + W), W);
+  tex.update();
+  if (art) art.img.then(img => {
+    if (!img) return;
+    const d = c.getImageData(0, 0, W, H), px = d.data;
+    for (let py = 0; py < H; py++) {
+      const lat = (py + .5) / H * Math.PI, sy = Math.cos(lat), rr = Math.sin(lat);
+      for (let pxx = 0; pxx < W; pxx++) {
+        const a = (pxx + .5) / W * Math.PI * 2, x = rr * Math.cos(a), z = -rr * Math.sin(a);
+        if (z <= .02) continue;
+        // orthographic view from the front: the viewer's right is -x
+        const ix = Math.floor((.5 - x * .5) * img.width * art.sx + img.width * art.ox), iy = Math.floor((.5 + sy * .5) * img.height * art.sy + img.height * art.oy);   // this texture's rows run bottom-up
+        if (ix < 0 || iy < 0 || ix >= img.width || iy >= img.height) continue;
+        const si = (iy * img.width + ix) * 4, al = img.data[si + 3] / 255; if (!al) continue;
+        const di = (py * W + pxx) * 4;
+        for (let k = 0; k < 3; k++) px[di + k] = px[di + k] * (1 - al) + img.data[si + k] * al;
+      }
+    }
+    c.putImageData(d, 0, 0); tex.update();
+  });
+  return tex;
+}
+// a see-through layer of fur strands floated just outside the body, so the outline looks shaggy like the 2D art
+function fuzzTex(name, W, H, o, art) {
+  const tex = new BABYLON.DynamicTexture(name, { width:W, height:H }, scene, true, BABYLON.Texture.TRILINEAR_SAMPLINGMODE, undefined, false);
+  tex.hasAlpha = true;
+  const c = tex.getContext(), r = rng(name.length * 7 + W);
+  c.clearRect(0, 0, W, H); c.lineCap = 'round';
+  for (let i = 0; i < W * H / 30; i++) {
+    const x = r() * W, y = r() * H, a = Math.PI / 2 + (r() - .5) * 1.2, l = 2 + r() * 4;
+    c.strokeStyle = r() < .65 ? o.fur : o.furLt; c.lineWidth = 2.5 + r() * 2.5;
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke();
+  }
+  { // give see-through pixels the fur colour too, so filtering doesn't draw a dark rim
+    const d = c.getImageData(0, 0, W, H), px = d.data, f = hex(o.fur);
+    for (let i = 0; i < px.length; i += 4) if (px[i + 3] < 255) {
+      const al = px[i + 3] / 255;
+      px[i] = px[i] * al + f.r * 255 * (1 - al); px[i + 1] = px[i + 1] * al + f.g * 255 * (1 - al); px[i + 2] = px[i + 2] * al + f.b * 255 * (1 - al);
+      px[i + 3] = Math.max(px[i + 3], 40);   // canvas drops the colour of fully clear pixels; 40 is still under the cutoff
+    }
+    c.putImageData(d, 0, 0);
+  }
+  tex.update();
+  if (art) art.img.then(img => {   // keep the face / chest clear of fuzz
+    if (!img) return;
+    const d = c.getImageData(0, 0, W, H), px = d.data;
+    for (let py = 0; py < H; py++) {
+      const lat = (py + .5) / H * Math.PI, sy = Math.cos(lat), rr = Math.sin(lat);
+      for (let pxx = 0; pxx < W; pxx++) {
+        const a = (pxx + .5) / W * Math.PI * 2, x = rr * Math.cos(a), z = -rr * Math.sin(a);
+        if (z <= 0) continue;
+        const ix = Math.floor((.5 - x * .5) * img.width), iy = Math.floor((.5 + sy * .5) * img.height);
+        if (ix < 0 || iy < 0 || ix >= img.width || iy >= img.height) continue;
+        if (img.data[(iy * img.width + ix) * 4 + 3] > 10) px[(py * W + pxx) * 4 + 3] = 40;
+      }
+    }
+    c.putImageData(d, 0, 0); tex.update();
+  });
+  return tex;
+}
+function fuzzMat(tex, emit, scale = 1) {
+  const m = new BABYLON.StandardMaterial('fuzz', scene);
+  m.diffuseTexture = tex; m.useAlphaFromDiffuseTexture = true;
+  m.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST; m.alphaCutOff = .5;
+  m.specularColor = C3.Black(); m.emissiveColor = hex(emit);
+  tex.uScale = tex.vScale = scale;
+  return m;
+}
+function buildSquatch(o = {}) {
+  o = { fur:'#d0913a', furDk:'#b0701f', furLt:'#e6aa52', tan:'#e6c49b', tanDk:'#cfa679', muzzle:'#e9cfaa', line:'#9a7650', ...o };
+  const k = .0102, Y = sy => (229 - sy) * k;   // 2D art units -> 3D (feet at y=0, about 2 units tall)
+  const sm = (tex, emit) => { const m = new BABYLON.StandardMaterial('sq', scene); if (tex) m.diffuseTexture = tex; m.specularColor = new C3(.03, .03, .03); m.emissiveColor = hex(emit); return m; };
+  const emit = o.emit || '#2a1806';
+  const furMat = sm(paintTex('fur' + o.fur, 256, o.fur, furStrokes(o.furDk, o.furLt), 2), emit);
+  // the head's 2D artwork sits in a 92x92 box around the head circle (centre 100,78, radius 46)
+  const faceArt = shut => ({ img:svgImg(faceSvg(o, shut), 400, 400), sx:1, sy:1, ox:0, oy:0 });
+  const headOpen = sm(bakeSphere('head' + o.fur, 1024, 512, o, faceArt(false)), emit);
+  const headShut = sm(bakeSphere('headS' + o.fur, 1024, 512, o, faceArt(true)), emit);
+  // the chest artwork's box is the body ellipse (centre 100,152, 64x80)
+  const chestArt = { img:svgImg(chestSvg(o), 320, 400), sx:1, sy:1, ox:0, oy:0 };
+  const bodyMat = sm(bakeSphere('body' + o.fur, 512, 256, o, chestArt), emit);
+  const tanMat = sm(null, emit), tanDkMat = sm(null, emit); tanMat.diffuseColor = hex(o.tan); tanDkMat.diffuseColor = hex(o.tanDk);
+  const fuzzLimb = fuzzMat(fuzzTex('fz' + o.fur, 256, 256, o), emit, 1.5);
+  const root = new BABYLON.TransformNode('squatch', scene);
+  const model = new BABYLON.TransformNode('model', scene); model.parent = root;
+  const meshes = [];
+  const part = (m, parent, x, y, z, material, sx = 1, sy = 1, sz = 1) => { m.parent = parent; m.position.set(x, y, z); m.scaling.set(sx, sy, sz); m.material = material; m.isPickable = false; meshes.push(m); return m; };
+  const sphere = (d, seg = 20) => BABYLON.MeshBuilder.CreateSphere('p', { diameter:d, segments:seg }, scene);
+  const node = (parent, x, y, z) => { const n = new BABYLON.TransformNode('n', scene); n.parent = parent; n.position.set(x, y, z); return n; };
+
+  // stubby legs with tan foot pads (2D: ellipses at x 82/118, y 196, 34x56)
+  const legs = [-1, 1].map(s => {
+    const hip = node(model, s * 18 * k, Y(170), 0);
+    part(sphere(1, 16), hip, 0, Y(196) - Y(170), 0, furMat, 34 * k, 58 * k, 36 * k);
+    part(sphere(1, 16), hip, 0, Y(196) - Y(170) + .01, 0, fuzzLimb, 40 * k, 62 * k, 42 * k);
+    part(sphere(1, 14), hip, 0, Y(222) - Y(170), .05, tanMat, 27 * k, 12 * k, 32 * k);
+    return hip;
+  });
+  // round body (2D: ellipse 64x80 at y 152) with the chest patch painted on
+  const torso = node(model, 0, Y(152), 0);
+  part(sphere(1, 28), torso, 0, 0, 0, bodyMat, 66 * k, 82 * k, 60 * k);
+  part(sphere(1, 28), torso, 0, 0, 0, fuzzMat(fuzzTex('fzb' + o.fur, 512, 256, o, chestArt), emit), 72 * k, 88 * k, 66 * k);
+  // arms held out and down, like the sprite (shoulder 78,122 -> paw 36,148)
+  const arms = [-1, 1].map(s => {
+    const sh = node(model, s * 22 * k, Y(122), 0);
+    const rest = node(sh, 0, 0, 0); rest.rotation.z = s * 1.0;
+    part(BABYLON.MeshBuilder.CreateCapsule('arm', { radius:11 * k, height:52 * k, tessellation:14 }, scene), rest, 0, -22 * k, 0, furMat);
+    part(BABYLON.MeshBuilder.CreateCapsule('armF', { radius:14 * k, height:50 * k, tessellation:14 }, scene), rest, 0, -21 * k, 0, fuzzLimb);
+    part(sphere(1, 14), rest, 0, -48 * k, .02, tanMat, 22 * k, 17 * k, 20 * k);
+    return sh;
+  });
+  // big round head (2D: circle r46 at y 78) with the face painted on, and little tan ears
+  const head = node(model, 0, Y(78), 0);
+  const headMesh = part(sphere(92 * k, 40), head, 0, 0, 0, headOpen);
+  part(sphere(99 * k, 40), head, 0, 0, 0, fuzzMat(fuzzTex('fzh' + o.fur, 1024, 512, o, faceArt(false)), emit));
+  [-1, 1].forEach(s => part(sphere(1, 14), head, s * 45 * k, -4 * k, -.03, tanDkMat, 18 * k, 18 * k, 12 * k));
+  if (o.flower) {   // Mama wears a flower
+    const f = node(head, .3, .32, .12);
+    for (let i = 0; i < 5; i++) { const p = part(sphere(.16, 8), f, Math.cos(i * 1.256) * .09, Math.sin(i * 1.256) * .09, 0, mat('#ff8fb1')); p.scaling.z = .5; }
+    part(sphere(.1, 8), f, 0, 0, .03, mat('#ffe066'));
+    f.rotation.y = .5;
+  }
+  root.scaling.setAll(o.scale || 1);
+  return { root, model, torso, head, headMesh, headOpen, headShut, arms, legs, meshes, phase:0, blink:2 + Math.random() * 2, air:0, squash:0, cheer:0 };
+}
+// pose the rig: speed (0..1), airborne, t = time
+function poseSquatch(S, dt, t, speed, airborne, vy) {
+  S.air = lerp(S.air, airborne ? 1 : 0, Math.min(1, dt * 12));
+  S.phase += dt * (3 + speed * 9);
+  const sw = Math.sin(S.phase) * speed * (1 - S.air), w = 1 - S.air;
+  const cheer = S.cheer > 0 ? 1 : 0;
+  S.legs[0].rotation.x = sw * .8 + S.air * -.45; S.legs[1].rotation.x = -sw * .8 + S.air * .3;
+  const armUp = Math.max(S.air, cheer);
+  const wave = cheer ? Math.sin(t * 14) * .2 : 0;
+  S.arms.forEach((a, i) => {
+    const s = i ? 1 : -1;
+    a.rotation.x = (i ? sw : -sw) * .7 * w;
+    a.rotation.z = s * (armUp * 1.25 + wave * s + .04 * Math.sin(t * 2));
+  });
+  S.model.position.y = Math.abs(Math.sin(S.phase)) * .08 * speed * w + (cheer ? Math.abs(Math.sin(t * 7)) * .3 : 0);
+  S.model.rotation.x = .1 * speed * w + S.air * clamp(-vy * .012, -.12, .12);
+  S.torso.scaling.y = 1 + Math.sin(t * 2.2) * .015 * (1 - speed);
+  S.head.rotation.z = Math.sin(t * 1.3) * .05 * (1 - speed);
+  S.head.rotation.x = -S.air * .1;
+  // landing squash
+  S.squash = Math.max(0, S.squash - dt * 5);
+  const q = Math.sin(S.squash * Math.PI) * .2;
+  S.model.scaling.set(1 + q, 1 - q, 1 + q);
+  // blink (or squeeze eyes shut while cheering)
+  S.blink -= dt;
+  const shut = S.blink < .12 || (cheer && Math.sin(t * 3) > .3);
+  S.headMesh.material = shut ? S.headShut : S.headOpen;
+  if (S.blink < 0) S.blink = 2.5 + Math.random() * 3;
+  if (S.cheer > 0) S.cheer -= dt;
+}
+
+const squatchy = buildSquatch();
+const mama = buildSquatch({ fur:'#9a5f2c', furDk:'#7a4520', furLt:'#b47640', tan:'#e3c39c', tanDk:'#c9a27a', muzzle:'#eed6b4', emit:'#1e1006', scale:1.55, flower:true });
+const MAMA = { x:-4.5, z:-24.5 };
+mama.root.position.set(MAMA.x, 0, MAMA.z); mama.root.rotation.y = .35;
+addCyl(MAMA.x, MAMA.z, 1, 3.6, -1);
+squatchy.meshes.concat(mama.meshes).forEach(m => { m.metadata = { live:true }; });
+mama.meshes.forEach(m => shadows.addShadowCaster(m));
+
+// soft round shadow under Squatchy so jumps are easy to judge
+const blob = BABYLON.MeshBuilder.CreateDisc('blob', { radius:.6, tessellation:20 }, scene);
+blob.rotation.x = Math.PI / 2; blob.material = mat('#000000', { alpha:.32, unlit:true }); blob.isPickable = false;
+blob.material.zOffset = -2;
+
+/* ---------------- collectibles ---------------- */
+const coneMat = mat('#e8a42c', { emit:'#7a4a08', spec:.5 });
+const cones = CONES.map(([x, y, z], i) => {
+  const n = new BABYLON.TransformNode('cone', scene); n.position.set(x, y + 1.1, z);
+  const body = BABYLON.MeshBuilder.CreateIcoSphere('pc', { radius:.42, subdivisions:2, flat:true }, scene); body.parent = n; body.scaling.set(.85, 1.25, .85); body.material = coneMat; body.isPickable = false;
+  for (let k = 0; k < 3; k++) { const r = BABYLON.MeshBuilder.CreateTorus('ring', { diameter:.74 - k * .16, thickness:.11, tessellation:12 }, scene); r.parent = n; r.position.y = .2 - k * .26 + .05; r.material = mat('#c07a18', { emit:'#5a3406' }); r.isPickable = false; }
+  const leaf = BABYLON.MeshBuilder.CreateSphere('lf', { diameter:.3, segments:6 }, scene); leaf.parent = n; leaf.position.set(.08, .6, 0); leaf.scaling.set(1.6, .5, .8); leaf.rotation.z = .5; leaf.material = M.leaf2; leaf.isPickable = false;
+  const beam = cyl('beam', { diameter:.7, height:40, tessellation:12 }, x, y + 20, z, mat('#ffd76a', { unlit:true, alpha:.16 })); beam.isPickable = false; glow.addExcludedMesh(beam);
+  return { n, beam, x, y:y + 1.1, z, got:false, ph:i * .8 };
+});
+const mamaBeam = cyl('mbeam', { diameter:1.6, height:40, tessellation:14 }, MAMA.x, 20, MAMA.z, mat('#ff9ec0', { unlit:true, alpha:.18 }));
+mamaBeam.isPickable = false; mamaBeam.setEnabled(false); glow.addExcludedMesh(mamaBeam);
+const berrySrc = BABYLON.MeshBuilder.CreateSphere('berry', { diameter:.36, segments:8 }, scene);
+berrySrc.material = mat('#8a5fd6', { emit:'#2c1660', spec:.6 }); berrySrc.isPickable = false; berrySrc.position.y = -100;
+const berries = BERRY_SPOTS.map(([x, y, z], i) => { const b = berrySrc.createInstance('b'); b.position.set(x, y, z); b.isPickable = false; b.metadata = { live:true }; return { m:b, x, y, z, got:false, ph:i * .37 }; });
+const BERRY_TOTAL = berries.length;
+
+/* ---------------- input ---------------- */
+const keys = {};
+const input = { jumpHeld:false, jumpPressed:false, stick:null, camDX:0, camDY:0, lastCam:-10, gpJump:false };
+const KEY_MOVE = { KeyW:'f', ArrowUp:'f', KeyS:'b', ArrowDown:'b', KeyA:'l', ArrowLeft:'l', KeyD:'r', ArrowRight:'r' };
+addEventListener('keydown', e => {
+  initAudio();
+  if (KEY_MOVE[e.code]) { keys[KEY_MOVE[e.code]] = true; e.preventDefault(); }
+  if (e.code === 'Space' || e.code === 'KeyJ') { if (!input.jumpHeld) input.jumpPressed = true; input.jumpHeld = true; e.preventDefault(); }
+  if (e.code === 'KeyQ') keys.cl = true;
+  if (e.code === 'KeyE') keys.cr = true;
+  if (e.code === 'KeyM') muted = !muted;
+  if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
+  if ((e.code === 'Enter' || e.code === 'Space') && state === 'intro') startGame();
+});
+addEventListener('keyup', e => {
+  if (KEY_MOVE[e.code]) keys[KEY_MOVE[e.code]] = false;
+  if (e.code === 'Space' || e.code === 'KeyJ') input.jumpHeld = false;
+  if (e.code === 'KeyQ') keys.cl = false;
+  if (e.code === 'KeyE') keys.cr = false;
+});
+let isTouch = false;
+function enableTouch() { if (!isTouch) { isTouch = true; document.body.classList.add('touch'); setIntroKeys(); } }
+if (matchMedia('(pointer: coarse)').matches) enableTouch();
+const drags = new Map();
+canvas.addEventListener('pointerdown', e => {
+  initAudio();
+  if (e.pointerType === 'touch') enableTouch();
+  canvas.setPointerCapture(e.pointerId);
+  if (e.pointerType === 'touch' && e.clientX < innerWidth * .45 && !input.stick) {
+    input.stick = { id:e.pointerId, ox:e.clientX, oy:e.clientY, x:0, y:0 };
+    const st = $('stick'); st.style.left = e.clientX + 'px'; st.style.top = e.clientY + 'px'; st.style.display = 'block';
+    document.body.classList.add('moving');
+  } else drags.set(e.pointerId, { x:e.clientX, y:e.clientY });
+});
+canvas.addEventListener('pointermove', e => {
+  if (input.stick && e.pointerId === input.stick.id) {
+    let dx = e.clientX - input.stick.ox, dy = e.clientY - input.stick.oy; const L = Math.hypot(dx, dy), MAX = 55;
+    if (L > MAX) { dx *= MAX / L; dy *= MAX / L; }
+    input.stick.x = dx / MAX; input.stick.y = -dy / MAX;
+    $('knob').style.transform = `translate(${dx}px, ${dy}px)`;
+    return;
+  }
+  const d = drags.get(e.pointerId); if (!d) return;
+  const k = e.pointerType === 'touch' ? 1.4 : 1;
+  input.camDX += (e.clientX - d.x) * k; input.camDY += (e.clientY - d.y) * k; d.x = e.clientX; d.y = e.clientY;
+});
+const endPtr = e => {
+  if (input.stick && e.pointerId === input.stick.id) { input.stick = null; $('stick').style.display = 'none'; $('knob').style.transform = ''; document.body.classList.remove('moving'); }
+  drags.delete(e.pointerId);
+};
+canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
+canvas.addEventListener('wheel', e => { camDistWant = clamp(camDistWant + e.deltaY * .01, 5, 15); e.preventDefault(); }, { passive:false });
+const jb = $('jumpBtn');
+jb.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); input.jumpPressed = true; input.jumpHeld = true; jb.classList.add('on'); });
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => jb.addEventListener(t, () => { input.jumpHeld = false; jb.classList.remove('on'); }));
+['gesturestart', 'gesturechange', 'dblclick', 'contextmenu'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive:false }));
+
+function readGamepad() {
+  const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(g => g) : null;
+  if (!gp) return null;
+  const dz = v => Math.abs(v) < .18 ? 0 : v;
+  const j = gp.buttons[0] && gp.buttons[0].pressed;
+  if (j && !input.gpJump) input.jumpPressed = true;
+  input.gpJump = j;
+  return { mx:dz(gp.axes[0]), my:-dz(gp.axes[1]), cx:dz(gp.axes[2] || 0), cy:dz(gp.axes[3] || 0), jump:j, start:gp.buttons[9] && gp.buttons[9].pressed };
+}
+
+/* ---------------- player physics ---------------- */
+const PR = .45, PH = 2.1, STEP_UP = .5, MAXV = 7.5, JUMP_V = 11.2, BOUNCE_V = 20;
+const P = { x:SPAWN.x, y:0, z:SPAWN.z, vx:0, vy:0, vz:0, face:SPAWN.face, grounded:true, coyote:0, jumpBuf:0, onC:null, bouncing:false, safe:{ x:SPAWN.x, y:0, z:SPAWN.z }, fade:0 };
+let yaw = Math.PI, pitch = .36, camDistWant = 9.5, camDist = 9.5;
+const camTgt = new V3(P.x, P.y + 1.5, P.z);
+
+function inside(c, x, z, pad) {
+  if (c.type === 'cyl') return Math.hypot(x - c.x, z - c.z) < c.r + pad;
+  return Math.abs(x - c.x) < c.hw + pad && Math.abs(z - c.z) < c.hd + pad;
+}
+function support(x, z, maxTop) {
+  let best = null;
+  for (const c of COL) if (c.top <= maxTop && (!best || c.top > best.top) && inside(c, x, z, PR * .5)) best = c;
+  return best;
+}
+function pushOut() {
+  for (const c of COL) {
+    if (c.top <= P.y + STEP_UP || c.bottom >= P.y + PH || c.ground) continue;
+    if (c.type === 'cyl') {
+      const dx = P.x - c.x, dz = P.z - c.z, d = Math.hypot(dx, dz), m = c.r + PR;
+      if (d < m) { const nx = d > 1e-4 ? dx / d : 0, nz = d > 1e-4 ? dz / d : 1; P.x = c.x + nx * m; P.z = c.z + nz * m; const vn = P.vx * nx + P.vz * nz; if (vn < 0) { P.vx -= vn * nx; P.vz -= vn * nz; } }
+    } else {
+      const cx = clamp(P.x, c.x - c.hw, c.x + c.hw), cz = clamp(P.z, c.z - c.hd, c.z + c.hd), dx = P.x - cx, dz = P.z - cz, d = Math.hypot(dx, dz);
+      if (d > 1e-4 && d < PR) { P.x = cx + dx / d * PR; P.z = cz + dz / d * PR; }
+      else if (d <= 1e-4) {   // centre is inside the box: push out the short way
+        const ox = c.hw + PR - Math.abs(P.x - c.x), oz = c.hd + PR - Math.abs(P.z - c.z);
+        if (ox < oz) P.x += Math.sign(P.x - c.x || 1) * ox; else P.z += Math.sign(P.z - c.z || 1) * oz;
+      }
+    }
+  }
+}
+function moveInput(gp) {
+  let mx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0), my = (keys.f ? 1 : 0) - (keys.b ? 1 : 0);
+  if (input.stick) { mx += input.stick.x; my += input.stick.y; }
+  if (gp) { mx += gp.mx; my += gp.my; }
+  const L = Math.hypot(mx, my); if (L > 1) { mx /= L; my /= L; }
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);   // camera forward on the ground
+  return { x:fx * my + fz * mx, z:fz * my - fx * mx, mag:Math.min(1, L) };
+}
+
+let gameT = 0, worldT = 0, conesGot = 0, berriesGot = 0, state = 'loading', winT = 0;
+function step(dt, gp) {
+  worldT += dt;
+  // raft
+  const nx = RAFT.x0 + Math.sin(worldT * RAFT.speed) * RAFT.amp; RAFT.dx = nx - RAFT.c.x; RAFT.c.x = nx; raft.position.x = nx;
+  raft.position.y = -.3 + Math.sin(worldT * 2) * .04;
+  if (state !== 'play') return;
+  gameT += dt;
+  if (P.grounded && P.onC && P.onC.mover) P.x += P.onC.mover.dx;
+
+  const m = moveInput(gp);
+  const acc = P.grounded ? 48 : 22;
+  let dvx = m.x * MAXV - P.vx, dvz = m.z * MAXV - P.vz; const dl = Math.hypot(dvx, dvz), mx = acc * dt;
+  if (dl > mx) { dvx *= mx / dl; dvz *= mx / dl; }
+  P.vx += dvx; P.vz += dvz;
+  if (m.mag > .1) P.face = Math.atan2(m.x, m.z);
+
+  if (input.jumpPressed) { P.jumpBuf = .15; input.jumpPressed = false; }
+  P.jumpBuf -= dt; P.coyote = P.grounded ? .12 : P.coyote - dt;
+  if (P.jumpBuf > 0 && P.coyote > 0) { P.vy = JUMP_V; P.grounded = false; P.onC = null; P.coyote = 0; P.jumpBuf = 0; P.bouncing = false; sfx.jump(); }
+  if (!P.grounded) {
+    const g = P.bouncing ? 26 : (P.vy > 0 && (input.jumpHeld || input.gpJump)) ? 26 : 50;
+    P.vy = Math.max(P.vy - g * dt, -30);
+    if (P.vy <= 0) P.bouncing = false;
+  }
+
+  P.x += P.vx * dt; P.z += P.vz * dt;
+  pushOut();
+  const prevY = P.y;
+  if (!P.grounded) P.y += P.vy * dt;
+  if (P.vy > 0) for (const c of COL) if (c.bottom >= prevY + PH - .05 && P.y + PH > c.bottom && inside(c, P.x, P.z, 0)) { P.y = c.bottom - PH; P.vy = 0; }
+
+  const s = support(P.x, P.z, prevY + STEP_UP);
+  if (P.grounded) {
+    if (!s || prevY - s.top > .4) { P.grounded = false; P.onC = null; P.vy = 0; }
+    else { P.y = s.top; P.onC = s; }
+  } else if (s && P.vy <= 0 && P.y <= s.top) {
+    P.y = s.top;
+    if (s.bouncy) { P.vy = BOUNCE_V; P.bouncing = true; sfx.boing(); shroomBounce = 1; squatchy.squash = .5; }
+    else { if (P.vy < -6) { squatchy.squash = 1; sfx.land(); } P.vy = 0; P.grounded = true; P.onC = s; }
+  }
+  if (P.grounded && !P.onC.mover && !P.onC.bouncy) {
+    // remember where to come back to after a splash (a step in from the shore)
+    const r = Math.hypot(P.x, P.z), k = P.onC.ground && r > ISLAND_R - 2 ? (ISLAND_R - 2) / r : 1;
+    P.safe.x = P.x * k; P.safe.y = P.y; P.safe.z = P.z * k;
+  }
+
+  if (P.y < -1.3) {   // splash!
+    sfx.splash(); splashAt(P.x, P.z);
+    P.x = P.safe.x; P.y = P.safe.y; P.z = P.safe.z; P.vx = P.vz = P.vy = 0; P.grounded = true; P.onC = support(P.x, P.z, P.y + .1); P.fade = 1;
+    toast('Splash! Squatchy doesn\'t like baths.');
+  }
+
+  // pick things up
+  const cy = P.y + 1;
+  for (const b of berries) if (!b.got && Math.abs(b.x - P.x) < 1 && Math.abs(b.z - P.z) < 1 && Math.abs(b.y - cy) < 1.3 && Math.hypot(b.x - P.x, b.z - P.z) < .95) {
+    b.got = true; b.t = 0; berriesGot++; sfx.berry();
+  }
+  for (const c of cones) if (!c.got && Math.hypot(c.x - P.x, c.z - P.z) < 1.3 && Math.abs(c.y - cy) < 1.6) {
+    c.got = true; c.t = 0; conesGot++; c.beam.setEnabled(false); squatchy.cheer = 1;
+    if (conesGot === cones.length) { sfx.all(); mamaBeam.setEnabled(true); toast('All 8! Bring them home to Mama at the den.', 4); }
+    else { sfx.cone(); toast(`Golden pinecone! ${conesGot} of ${cones.length}`); }
+  }
+  if (conesGot === cones.length && Math.hypot(MAMA.x - P.x, MAMA.z - P.z) < 3.2 && P.y < 1) winGame();
+}
+
+/* ---------------- little effects ---------------- */
+let shroomBounce = 0;
+const splashes = [];
+function splashAt(x, z) {
+  const r = BABYLON.MeshBuilder.CreateTorus('splash', { diameter:1, thickness:.25, tessellation:24 }, scene);
+  r.position.set(x, -.65, z); r.material = mat('#ffffff', { alpha:.8, unlit:true }).clone('sp'); r.isPickable = false;
+  splashes.push({ m:r, t:0 });
+}
+let toastTimer = 0;
+function toast(msg, secs = 2.2) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); toastTimer = secs; }
+
+/* ---------------- camera ---------------- */
+const camRay = new BABYLON.Ray(V3.Zero(), V3.Forward(), 1);
+function updateCamera(dt, gp) {
+  let manual = false;
+  if (input.camDX || input.camDY) { yaw += input.camDX * .006; pitch += input.camDY * .004; input.camDX = input.camDY = 0; manual = true; }
+  const kr = (keys.cr ? 1 : 0) - (keys.cl ? 1 : 0); if (kr) { yaw += kr * 2.2 * dt; manual = true; }
+  if (gp && (gp.cx || gp.cy)) { yaw += gp.cx * 2.6 * dt; pitch += gp.cy * 1.6 * dt; manual = true; }
+  if (manual) input.lastCam = performance.now() / 1000;
+  pitch = clamp(pitch, .05, 1.15);
+  // gently swing around behind Squatchy while running (unless you just moved the camera yourself)
+  const spd = Math.hypot(P.vx, P.vz);
+  if (state === 'play' && spd > 2 && performance.now() / 1000 - input.lastCam > 1.2) {
+    const want = Math.atan2(-P.vx, -P.vz), d = angDiff(yaw, want);
+    if (Math.abs(d) < 2) yaw += d * Math.min(1, dt * .9) * (spd / MAXV);
+  }
+  if (state === 'win') { yaw += dt * .35; pitch = lerp(pitch, .25, dt); }
+  camTgt.x = lerp(camTgt.x, P.x, Math.min(1, dt * 14));
+  camTgt.z = lerp(camTgt.z, P.z, Math.min(1, dt * 14));
+  camTgt.y = lerp(camTgt.y, P.y + 1.6, Math.min(1, dt * (P.grounded ? 6 : 2.5)));
+  const dir = new V3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  // don't let the camera go through hills and big trunks
+  camRay.origin.copyFrom(camTgt); camRay.direction.copyFrom(dir); camRay.length = camDistWant;
+  const hit = scene.pickWithRay(camRay, m => m.isPickable && !FADERS.includes(m));
+  // the giant tree fades out instead of shoving the camera in
+  FADERS.forEach(f => { f.isPickable = true; const h = camRay.intersectsMesh(f, false); f.isPickable = false; const up = f.metadata && f.metadata.canopy && P.y > 8 && Math.hypot(P.x - BIG.x, P.z - BIG.z) < 9; const want = h.hit || up ? .25 : 1; f.visibility = lerp(f.visibility, want, Math.min(1, dt * 8)); });
+  const want = hit && hit.hit ? Math.max(1.6, hit.distance - .35) : camDistWant;
+  camDist = want < camDist ? want : lerp(camDist, want, Math.min(1, dt * 2.5));
+  const pos = camTgt.add(dir.scale(camDist));
+  pos.y = Math.max(pos.y, -.2);
+  camera.position.copyFrom(pos); camera.setTarget(camTgt);
+}
+
+/* ---------------- frame ---------------- */
+const STEP = 1 / 120;
+let acc = 0, lastHud = '';
+function fmt(t) { const s = Math.floor(t); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+engine.runRenderLoop(() => {
+  const dt = Math.min(engine.getDeltaTime() / 1000, .1);
+  const gp = readGamepad();
+  if (gp && gp.start && !input.gpStart) { if (state === 'intro') startGame(); else togglePause(); }
+  input.gpStart = gp && gp.start;
+  if (state !== 'paused') {
+    acc += dt;
+    while (acc >= STEP) { step(STEP, gp); acc -= STEP; }
+  }
+  const t = worldT;
+  // Squatchy
+  squatchy.root.position.set(P.x, P.y, P.z);
+  squatchy.root.rotation.y += angDiff(squatchy.root.rotation.y, P.face) * Math.min(1, dt * 14);
+  const spd = state === 'play' ? Math.hypot(P.vx, P.vz) / MAXV : 0;
+  if (state === 'win') { squatchy.cheer = .5; squatchy.root.rotation.y += angDiff(squatchy.root.rotation.y, Math.atan2(MAMA.x - P.x, MAMA.z - P.z)) * Math.min(1, dt * 6); }
+  poseSquatch(squatchy, dt, t, spd, !P.grounded, P.vy);
+  // Mama waves when you have everything
+  if (conesGot === cones.length) mama.cheer = .5;
+  poseSquatch(mama, dt, t + 1.7, 0, false, 0);
+  mama.root.rotation.y += angDiff(mama.root.rotation.y, Math.atan2(P.x - MAMA.x, P.z - MAMA.z) * .6 + .1) * Math.min(1, dt * 2);
+  // blob shadow
+  const g = support(P.x, P.z, P.y + .05);
+  if (g) { const h = P.y - g.top; blob.isVisible = true; blob.position.set(P.x, g.top + .04, P.z); blob.scaling.setAll(clamp(1 - h * .06, .45, 1)); blob.material.alpha = clamp(.32 - h * .02, .1, .32); }
+  else blob.isVisible = false;
+  // collectibles
+  cones.forEach(c => {
+    if (!c.got) { c.n.rotation.y = t * 1.6 + c.ph; c.n.position.y = c.y + Math.sin(t * 2.4 + c.ph) * .15; return; }
+    if (c.t == null || c.t > 1) { c.n.setEnabled(false); return; }
+    c.t += dt; c.n.position.y += dt * 3; c.n.rotation.y += dt * 12; c.n.scaling.setAll(Math.max(.01, 1 - c.t));
+  });
+  berries.forEach(b => {
+    if (!b.got) { b.m.position.y = b.y + Math.sin(t * 3 + b.ph) * .1; return; }
+    if (b.t > .3) { if (b.m.isEnabled()) b.m.setEnabled(false); return; }
+    b.t += dt; b.m.position.y += dt * 4; b.m.scaling.setAll(Math.max(.01, 1 - b.t * 3));
+  });
+  shroomBounce = Math.max(0, shroomBounce - dt * 3);
+  { const q = Math.sin(shroomBounce * Math.PI) * .3; shroomCap.scaling.set(1 + q, .7 - q, 1 + q); }
+  for (let i = splashes.length - 1; i >= 0; i--) { const s = splashes[i]; s.t += dt; s.m.scaling.setAll(1 + s.t * 6); s.m.material.alpha = .8 * (1 - s.t); if (s.t >= 1) { s.m.material.dispose(); s.m.dispose(); splashes.splice(i, 1); } }
+  cloudRoot.rotation.y = t * .004;
+  water.position.y = -.7 + Math.sin(t * .8) * .04;
+  mamaBeam.scaling.x = mamaBeam.scaling.z = 1 + Math.sin(t * 3) * .12;
+  updateCamera(dt, gp);
+  // hud
+  if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) $('toast').classList.remove('on'); }
+  const hud = `${conesGot}|${berriesGot}|${Math.floor(gameT)}`;
+  if (hud !== lastHud) { lastHud = hud; $('hudCones').textContent = `${conesGot} / ${cones.length}`; $('hudBerries').textContent = berriesGot; $('hudTime').textContent = fmt(gameT); }
+  if (state === 'win' && winT > 0) { winT -= dt; if (winT <= 0) $('win').classList.add('on'); }
+  scene.render();
+});
+
+/* ---------------- game flow ---------------- */
+function setIntroKeys() {
+  $('introKeys').innerHTML = isTouch
+    ? 'Drag on the left side to walk · tap <b>Jump</b> to jump<br>Drag on the right side to look around'
+    : '<b>WASD</b> or <b>arrows</b> walk · <b>Space</b> jump (hold to go higher)<br>Drag the mouse or <b>Q</b>/<b>E</b> to look around · <b>P</b> pause · <b>M</b> mute';
+}
+setIntroKeys();
+function startGame() { initAudio(); $('intro').classList.remove('on'); state = 'play'; canvas.focus(); toast('Find the golden sparkles!'); }
+function togglePause() {
+  if (state === 'play') { state = 'paused'; $('pause').classList.add('on'); }
+  else if (state === 'paused') { state = 'play'; $('pause').classList.remove('on'); }
+}
+function resetGame() {
+  Object.assign(P, { x:SPAWN.x, y:0, z:SPAWN.z, vx:0, vy:0, vz:0, face:SPAWN.face, grounded:true, onC:null, bouncing:false });
+  P.safe = { x:SPAWN.x, y:0, z:SPAWN.z };
+  yaw = Math.PI; pitch = .36; gameT = 0; conesGot = 0; berriesGot = 0; winT = 0;
+  cones.forEach(c => { c.got = false; c.t = null; c.n.setEnabled(true); c.n.scaling.setAll(1); c.n.position.y = c.y; c.beam.setEnabled(true); });
+  berries.forEach(b => { b.got = false; b.t = 0; b.m.setEnabled(true); b.m.scaling.setAll(1); });
+  mamaBeam.setEnabled(false); mama.cheer = 0;
+  camTgt.set(P.x, 1.6, P.z);
+  ['pause', 'win'].forEach(id => $(id).classList.remove('on'));
+  state = 'play'; toast('Find the golden sparkles!');
+}
+function winGame() {
+  state = 'win'; winT = 1.6; P.vx = P.vz = 0; sfx.win();
+  const best = +localStorage.getItem('bs_explore_best') || 0, nb = !best || gameT < best;
+  if (nb) localStorage.setItem('bs_explore_best', gameT.toFixed(2));
+  $('winTime').innerHTML = `Time ${fmt(gameT)}${nb ? ' &nbsp;★ New best!' : ' &nbsp;· Best ' + fmt(best)}`;
+  $('winBerries').textContent = `Berries: ${berriesGot} of ${BERRY_TOTAL}`;
+}
+$('goBtn').onclick = startGame;
+$('pauseBtn').onclick = () => { initAudio(); togglePause(); };
+$('resumeBtn').onclick = togglePause;
+$('restartBtn').onclick = resetGame;
+$('againBtn').onclick = resetGame;
+document.querySelectorAll('[data-home]').forEach(b => b.onclick = () => { location.href = 'index.html'; });
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
+
+scene.executeWhenReady(() => { $('loading').style.display = 'none'; state = 'intro'; $('intro').classList.add('on'); });
+</script>
+</body>
+</html>
